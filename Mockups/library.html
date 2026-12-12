@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --canvas:#F2F2F4; --sidebar:rgba(246,246,248,.82); --card:#FFFFFF;
+    --text:#1D1D1F; --muted:#86868B; --sep:rgba(0,0,0,.09);
+    --accent:#0A84FF; --green:#30D158; --orange:#FF9F0A; --grey:#8E8E93;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    background:transparent; padding:0;
+  }
+  .win{
+    width:1180px; border-radius:11px; overflow:hidden; background:var(--canvas);
+    box-shadow:0 18px 50px rgba(0,0,0,.26),0 0 0 .5px rgba(0,0,0,.18);
+    display:flex; flex-direction:column;
+  }
+  /* ---- unified title bar ---- */
+  .titlebar{
+    height:52px; display:flex; align-items:center; gap:14px; padding:0 14px;
+    background:rgba(246,246,248,.92); border-bottom:.5px solid var(--sep);
+  }
+  .lights{display:flex;gap:8px;margin-right:6px}
+  .lights i{width:12px;height:12px;border-radius:50%;display:block}
+  .l1{background:#FF5F57}.l2{background:#FEBC2E}.l3{background:#28C840}
+  .wtitle{font-size:14px;font-weight:650;letter-spacing:-.1px}
+  .spacer{flex:1}
+  .search{
+    width:230px;height:26px;border-radius:7px;background:rgba(0,0,0,.055);
+    display:flex;align-items:center;padding:0 9px;gap:6px;
+    font-size:12.5px;color:var(--muted);
+  }
+  .tbtn{
+    height:26px;border-radius:7px;background:#fff;border:.5px solid var(--sep);
+    display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12.5px;
+    box-shadow:0 .5px 1px rgba(0,0,0,.06);
+  }
+  .tbtn.primary{background:var(--accent);color:#fff;border-color:transparent}
+  .body{display:flex;height:640px}
+  /* ---- sidebar ---- */
+  .side{
+    width:228px;flex:0 0 228px;background:var(--sidebar);
+    border-right:.5px solid var(--sep);padding:12px 9px;
+    backdrop-filter:blur(22px);
+  }
+  .shead{
+    font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.5px;padding:12px 8px 5px;display:flex;align-items:center;
+  }
+  .shead .plus{margin-left:auto;font-size:14px;color:var(--muted);font-weight:500}
+  .row{
+    display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:7px;
+    font-size:13.5px;color:var(--text);
+  }
+  .row .ic{width:17px;text-align:center;opacity:.65;font-size:13px}
+  .row.sel{background:var(--accent);color:#fff}
+  .row.sel .ic{opacity:1}
+  .row .cnt{margin-left:auto;font-size:12px;color:var(--muted)}
+  .row.sel .cnt{color:rgba(255,255,255,.8)}
+  /* ---- grid ---- */
+  .main{flex:1;padding:22px;overflow:hidden}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+  .card{padding:9px;border-radius:12px;transition:background .15s}
+  .card:hover{background:rgba(0,0,0,.035)}
+  .coverwrap{position:relative;margin-bottom:9px}
+  .cover{
+    aspect-ratio:2/3;border-radius:7px;display:flex;align-items:flex-end;
+    padding:13px;color:#fff;font-size:14px;font-weight:700;line-height:1.25;
+    box-shadow:0 2px 7px rgba(0,0,0,.17);border:.5px solid rgba(0,0,0,.1);
+    text-shadow:0 1px 3px rgba(0,0,0,.35);
+  }
+  .pill{
+    position:absolute;top:7px;right:7px;font-size:10.5px;font-weight:700;
+    padding:2.5px 7px;border-radius:99px;color:#fff;
+    font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,.2);
+  }
+  .warn{
+    position:absolute;bottom:7px;left:7px;width:19px;height:19px;border-radius:50%;
+    background:var(--orange);color:#fff;font-size:11px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .t{font-size:13px;font-weight:620;line-height:1.3;margin-bottom:2px}
+  .a{font-size:11.5px;color:var(--muted);margin-bottom:7px}
+  .bar{height:3.5px;border-radius:99px;background:rgba(0,0,0,.1);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:99px}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <div class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></div>
+    <div class="wtitle">All Books</div>
+    <div class="spacer"></div>
+    <div class="search">🔍 Search title or author</div>
+    <div class="tbtn">Recently Added ⌄</div>
+    <div class="tbtn primary">＋ Import ⌄</div>
+  </div>
+
+  <div class="body">
+    <div class="side">
+      <div class="shead">Library</div>
+      <div class="row sel"><span class="ic">▦</span>All Books<span class="cnt">12</span></div>
+      <div class="row"><span class="ic">📖</span>Currently Reading<span class="cnt">5</span></div>
+      <div class="row"><span class="ic">🕐</span>Up Next<span class="cnt">4</span></div>
+      <div class="row"><span class="ic">✓</span>Finished<span class="cnt">3</span></div>
+      <div class="shead">Insights</div>
+      <div class="row"><span class="ic">📊</span>Analytics Dashboard</div>
+      <div class="shead">Playlists <span class="plus">＋</span></div>
+      <div class="row"><span class="ic">🔖</span>Thrillers<span class="cnt">6</span></div>
+      <div class="row"><span class="ic">★</span>Non-Fiction<span class="cnt">3</span></div>
+    </div>
+
+    <div class="main">
+      <div class="grid">
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#2B1B3D,#6B2D5C)">Twisted Lies</div>
+          <div class="pill" style="background:var(--accent)">62%</div></div>
+          <div class="t">Twisted Lies</div><div class="a">@GPdfBot</div>
+          <div class="bar"><i style="width:62%;background:var(--accent)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#7A1F3D,#C9455E)">Once Upon a Broken Heart</div>
+          <div class="pill" style="background:var(--green)">Done</div></div>
+          <div class="t">Once Upon a Broken Heart</div><div class="a">Stephanie Garber</div>
+          <div class="bar"><i style="width:100%;background:var(--green)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#13405C,#2E7FA8)">Hyperfocus</div>
+          <div class="pill" style="background:var(--accent)">24%</div></div>
+          <div class="t">Hyperfocus</div><div class="a">Chris Bailey</div>
+          <div class="bar"><i style="width:24%;background:var(--accent)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#3A3A3C,#636366)">And Then There Were None</div>
+          <div class="pill" style="background:var(--grey)">0%</div></div>
+          <div class="t">And Then There Were None</div><div class="a">Agatha Christie</div>
+          <div class="bar"><i style="width:2%;background:var(--grey)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#4A1010,#A32E2E)">The Boyfriend</div>
+          <div class="pill" style="background:var(--accent)">81%</div></div>
+          <div class="t">The Boyfriend</div><div class="a">Freida McFadden</div>
+          <div class="bar"><i style="width:81%;background:var(--accent)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#5C4A1F,#9B8445)">ArtOfWar</div>
+          <div class="pill" style="background:var(--grey)">0%</div>
+          <div class="warn">!</div></div>
+          <div class="t">ArtOfWar</div><div class="a">Unknown Author</div>
+          <div class="bar"><i style="width:2%;background:var(--grey)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#1F4A42,#3E8C7A)">Can We Be Strangers Again?</div>
+          <div class="pill" style="background:var(--accent)">45%</div></div>
+          <div class="t">Can We Be Strangers Again?</div><div class="a">Shrijeet Shandilya</div>
+          <div class="bar"><i style="width:45%;background:var(--accent)"></i></div></div>
+
+        <div class="card"><div class="coverwrap">
+          <div class="cover" style="background:linear-gradient(150deg,#1B2E5C,#4A6FB5)">Your Brain Is Playing Tricks on You</div>
+          <div class="pill" style="background:var(--accent)">12%</div></div>
+          <div class="t">Your Brain Is Playing Tricks on You</div><div class="a">Albert Moukheiber</div>
+          <div class="bar"><i style="width:12%;background:var(--accent)"></i></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

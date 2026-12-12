@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --bg0:#1b2838; --bg1:#171a21; --bg2:#2a475e; --bg3:#16202d; --bg4:#1f2d3a;
+    --blue:#66c0f4; --blueD:#417a9b; --text:#c7d5e0; --muted:#8f98a0; --dim:#5f6d79;
+    --greenA:#a4d007; --greenB:#536904; --orange:#e8a33d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Motiva Sans",Arial,Helvetica,sans-serif;background:transparent}
+  .win{width:1180px;border-radius:9px;overflow:hidden;background:var(--bg0);
+    box-shadow:0 20px 56px rgba(0,0,0,.55);color:var(--text);display:flex;flex-direction:column}
+  /* ---------- chrome ---------- */
+  .top{height:46px;background:var(--bg1);display:flex;align-items:center;padding:0 14px;gap:20px;border-bottom:1px solid #000}
+  .lights{display:flex;gap:8px;margin-right:2px}
+  .lights i{width:11px;height:11px;border-radius:50%;display:block;opacity:.85}
+  .l1{background:#FF5F57}.l2{background:#FEBC2E}.l3{background:#28C840}
+  .arrows{display:flex;gap:3px;color:var(--dim);font-size:15px}
+  .arrows span{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:3px}
+  .arrows span:first-child{color:var(--text);background:#20303f}
+  .nav{display:flex;gap:22px}
+  .nav a{font-size:12.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--dim);text-decoration:none}
+  .nav a.on{color:#fff;border-bottom:2px solid var(--blue);padding-bottom:3px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:11px;font-size:11.5px;color:var(--muted)}
+  .avatar{width:23px;height:23px;border-radius:3px;background:linear-gradient(140deg,#4b6f9c,#2a475e);border:1px solid #000}
+  .body{display:flex;height:742px}
+  /* ---------- sidebar ---------- */
+  .side{width:264px;flex:0 0 264px;background:var(--bg3);border-right:1px solid #000;display:flex;flex-direction:column}
+  .search{padding:10px;display:flex;gap:7px}
+  .search input{flex:1;height:27px;border-radius:3px;border:1px solid #000;background:#0f1922;color:var(--text);padding:0 9px;font-size:12px;outline:none}
+  .viewtog{display:flex;border:1px solid #000;border-radius:3px;overflow:hidden}
+  .viewtog span{width:26px;height:27px;display:flex;align-items:center;justify-content:center;background:#0f1922;color:var(--dim);font-size:12px}
+  .viewtog span.on{background:var(--bg2);color:#fff}
+  .grp{font-size:10.5px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:var(--dim);padding:11px 12px 5px;display:flex}
+  .grp .n{margin-left:auto;color:#44525e}
+  .item{display:flex;align-items:center;gap:9px;padding:5px 11px;position:relative}
+  .item:hover{background:var(--bg4)}
+  .item.on{background:linear-gradient(90deg,#2a475e,#1f3a4f);box-shadow:inset 3px 0 0 var(--blue)}
+  .thumb{width:28px;height:41px;border-radius:2px;flex:0 0 28px;box-shadow:0 1px 3px rgba(0,0,0,.55)}
+  .meta{min-width:0;flex:1}
+  .nm{font-size:12px;color:#dfe8ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item.on .nm{color:#fff;font-weight:600}
+  .sub{font-size:10px;color:var(--dim);margin-top:2px}
+  .mini{height:2px;background:#0d151c;border-radius:9px;margin-top:3px;overflow:hidden}
+  .mini i{display:block;height:100%;background:var(--blue)}
+  /* ---------- main ---------- */
+  .main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  .scroll{flex:1;overflow:hidden}
+  .hero{height:236px;position:relative;background:linear-gradient(130deg,#2B1B3D 0%,#6B2D5C 55%,#2a475e 100%)}
+  .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(27,40,56,0) 32%,rgba(27,40,56,.97) 100%)}
+  .heroInner{position:absolute;inset:0;z-index:2;display:flex;align-items:flex-end;gap:20px;padding:20px 24px}
+  .bigcover{width:118px;height:176px;border-radius:3px;flex:0 0 118px;background:linear-gradient(150deg,#2B1B3D,#6B2D5C);
+    border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 18px rgba(0,0,0,.6);display:flex;align-items:flex-end;padding:10px;color:#fff;font-size:13px;font-weight:700;line-height:1.2}
+  .hmeta{flex:1;padding-bottom:2px}
+  .htitle{font-size:26px;font-weight:700;color:#fff;letter-spacing:-.3px;margin-bottom:3px}
+  .hauth{font-size:12.5px;color:var(--muted);margin-bottom:13px}
+  .ctaRow{display:flex;align-items:center;gap:13px}
+  .play{background:linear-gradient(to bottom,var(--greenA) 5%,var(--greenB) 95%);color:#fff;font-size:13.5px;font-weight:700;
+    letter-spacing:.4px;text-transform:uppercase;padding:10px 27px;border-radius:3px;border:none;text-shadow:0 1px 2px rgba(0,0,0,.35);box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .ghost{background:rgba(255,255,255,.08);color:var(--text);font-size:12.5px;padding:9px 13px;border-radius:3px;border:1px solid rgba(255,255,255,.12)}
+  .lastread{font-size:11px;color:var(--muted)}
+  .lastread b{color:var(--blue);font-weight:600}
+  /* stats */
+  .stats{display:flex;background:var(--bg3);border-top:1px solid #000;border-bottom:1px solid #000}
+  .stat{flex:1;padding:11px 15px;border-right:1px solid rgba(0,0,0,.45)}
+  .stat:last-child{border-right:none}
+  .sv{font-size:18px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+  .sv small{font-size:10.5px;color:var(--muted);font-weight:400;margin-left:3px}
+  .sl{font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px;margin-top:2px}
+  /* panels */
+  .cols{display:flex;gap:14px;padding:14px 16px 0}
+  .panel{background:var(--bg3);border-radius:3px;border:1px solid rgba(0,0,0,.4);flex:1}
+  .ph{padding:9px 12px;border-bottom:1px solid rgba(0,0,0,.45);font-size:11px;font-weight:700;letter-spacing:.7px;
+    text-transform:uppercase;color:var(--blue);display:flex;align-items:center}
+  .ph .more{margin-left:auto;color:var(--dim);font-size:10px;font-weight:400;text-transform:none;letter-spacing:0}
+  /* achievements */
+  .ach{display:flex;gap:9px;padding:11px 12px;flex-wrap:wrap}
+  .badge{width:46px;height:46px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:19px;
+    background:linear-gradient(145deg,#2a475e,#1b3348);border:1px solid rgba(102,192,244,.35);box-shadow:0 0 10px rgba(102,192,244,.14)}
+  .badge.lock{background:#141e28;border-color:rgba(255,255,255,.07);filter:grayscale(1);opacity:.4}
+  .achbar{padding:0 12px 11px}
+  .achbar .lbl{font-size:10.5px;color:var(--dim);display:flex;margin-bottom:4px}
+  .achbar .lbl b{margin-left:auto;color:var(--text);font-weight:600}
+  .track{height:5px;background:#0d151c;border-radius:9px;overflow:hidden}
+  .track i{display:block;height:100%;background:linear-gradient(90deg,var(--blueD),var(--blue))}
+  /* activity feed */
+  .feed{padding:5px 12px 10px}
+  .fe{display:flex;gap:9px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.045)}
+  .fe:last-child{border-bottom:none}
+  .fi{width:24px;height:24px;border-radius:2px;flex:0 0 24px}
+  .ft{font-size:11.5px;color:#dfe8ef;line-height:1.35}
+  .ft b{color:var(--blue);font-weight:600}
+  .fs{font-size:10px;color:var(--dim);margin-top:1px}
+  /* shelf */
+  .shelf{padding:14px 16px 0}
+  .sh{display:flex;align-items:center;margin-bottom:9px}
+  .sh h3{font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#dfe8ef}
+  .sh .nav2{margin-left:auto;display:flex;gap:4px;color:var(--dim);font-size:12px}
+  .sh .nav2 span{width:20px;height:20px;background:#1f2d3a;border-radius:2px;display:flex;align-items:center;justify-content:center}
+  .caps{display:flex;gap:11px}
+  .cap{width:104px;flex:0 0 104px}
+  .capArt{height:154px;border-radius:3px;border:1px solid rgba(0,0,0,.5);box-shadow:0 2px 7px rgba(0,0,0,.5);
+    display:flex;align-items:flex-end;padding:9px;color:#fff;font-size:11.5px;font-weight:700;line-height:1.2;position:relative}
+  .cap:hover .capArt{box-shadow:0 0 0 2px var(--blue),0 4px 14px rgba(102,192,244,.3)}
+  .capBar{height:2px;background:#0d151c;margin-top:5px;border-radius:9px;overflow:hidden}
+  .capBar i{display:block;height:100%;background:var(--blue)}
+  .capT{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .flag{position:absolute;top:6px;left:6px;width:17px;height:17px;border-radius:50%;background:var(--orange);
+    color:#2a1a00;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center}
+  /* download bar */
+  .dl{height:46px;background:var(--bg1);border-top:1px solid #000;display:flex;align-items:center;padding:0 16px;gap:12px}
+  .dlIc{width:28px;height:28px;border-radius:3px;background:linear-gradient(145deg,#2a475e,#1b3348);display:flex;align-items:center;justify-content:center;color:var(--blue);font-size:13px}
+  .dlT{font-size:11.5px;color:#dfe8ef}
+  .dlS{font-size:10px;color:var(--dim);margin-top:2px}
+  .dlBar{flex:1;max-width:300px;height:4px;background:#0d151c;border-radius:9px;overflow:hidden;margin-left:6px}
+  .dlBar i{display:block;height:100%;width:38%;background:linear-gradient(90deg,var(--greenB),var(--greenA))}
+  .dlR{margin-left:auto;font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="win">
+
+  <div class="top">
+    <div class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></div>
+    <div class="arrows"><span>‹</span><span>›</span></div>
+    <div class="nav"><a href="#" class="on">Library</a><a href="#">Insights</a><a href="#">Playlists</a></div>
+    <div class="right"><span>LEVEL 7 · 27.4 HRS</span><div class="avatar"></div></div>
+  </div>
+
+  <div class="body">
+
+    <div class="side">
+      <div class="search">
+        <input placeholder="Search by title or author">
+        <div class="viewtog"><span class="on">☰</span><span>▦</span></div>
+      </div>
+      <div class="grp">Currently Reading <span class="n">4</span></div>
+      <div class="item on"><div class="thumb" style="background:linear-gradient(150deg,#2B1B3D,#6B2D5C)"></div>
+        <div class="meta"><div class="nm">Twisted Lies</div><div class="sub">p. 344 / 554 · 62%</div><div class="mini"><i style="width:62%"></i></div></div></div>
+      <div class="item"><div class="thumb" style="background:linear-gradient(150deg,#4A1010,#A32E2E)"></div>
+        <div class="meta"><div class="nm">The Boyfriend</div><div class="sub">p. 235 / 290 · 81%</div><div class="mini"><i style="width:81%"></i></div></div></div>
+      <div class="item"><div class="thumb" style="background:linear-gradient(150deg,#1F4A42,#3E8C7A)"></div>
+        <div class="meta"><div class="nm">Can We Be Strangers Again?</div><div class="sub">p. 84 / 187 · 45%</div><div class="mini"><i style="width:45%"></i></div></div></div>
+      <div class="item"><div class="thumb" style="background:linear-gradient(150deg,#13405C,#2E7FA8)"></div>
+        <div class="meta"><div class="nm">Hyperfocus</div><div class="sub">p. 59 / 246 · 24%</div><div class="mini"><i style="width:24%"></i></div></div></div>
+      <div class="grp">Up Next <span class="n">4</span></div>
+      <div class="item"><div class="thumb" style="background:linear-gradient(150deg,#3A3A3C,#636366)"></div>
+        <div class="meta"><div class="nm">And Then There Were None</div><div class="sub">319 pages</div></div></div>
+      <div class="item"><div class="thumb" style="background:linear-gradient(150deg,#5C4A1F,#9B8445)"></div>
+        <div class="meta"><div class="nm">ArtOfWar</div><div class="sub">⚠ font issue · 130 p</div></div></div>
+      <div class="grp">Finished <span class="n">3</span></div>
+      <div class="item" style="opacity:.6"><div class="thumb" style="background:linear-gradient(150deg,#7A1F3D,#C9455E)"></div>
+        <div class="meta"><div class="nm">Once Upon a Broken Heart</div><div class="sub">Completed 8 Dec</div></div></div>
+    </div>
+
+    <div class="main">
+      <div class="scroll">
+
+        <div class="hero"><div class="heroInner">
+          <div class="bigcover">Twisted Lies</div>
+          <div class="hmeta">
+            <div class="htitle">Twisted Lies</div>
+            <div class="hauth">@GPdfBot · 554 pages · Added 10 Dec</div>
+            <div class="ctaRow">
+              <button class="play">▶ Continue Reading</button>
+              <button class="ghost">＋ Playlist</button><button class="ghost">⋯</button>
+              <div class="lastread">Last read <b>2 hours ago</b> · page <b>344</b></div>
+            </div>
+          </div>
+        </div></div>
+
+        <div class="stats">
+          <div class="stat"><div class="sv">8.4<small>hrs</small></div><div class="sl">Time Read</div></div>
+          <div class="stat"><div class="sv">62<small>%</small></div><div class="sl">Progress</div></div>
+          <div class="stat"><div class="sv">344<small>/554</small></div><div class="sl">Pages</div></div>
+          <div class="stat"><div class="sv">11</div><div class="sl">Bookmarks</div></div>
+          <div class="stat"><div class="sv">23</div><div class="sl">Sessions</div></div>
+          <div class="stat"><div class="sv">4<small>d</small></div><div class="sl">Streak</div></div>
+          <div class="stat"><div class="sv">22<small>min</small></div><div class="sl">Avg Session</div></div>
+        </div>
+
+        <div class="cols">
+          <div class="panel">
+            <div class="ph">Milestones <span class="more">4 of 6 unlocked</span></div>
+            <div class="ach">
+              <div class="badge" title="First Finish">🏁</div>
+              <div class="badge" title="Night Owl">🌙</div>
+              <div class="badge" title="7-Day Streak">🔥</div>
+              <div class="badge" title="100 Bookmarks">🔖</div>
+              <div class="badge lock" title="Finish 10 books">📚</div>
+              <div class="badge lock" title="50 hours read">⏳</div>
+            </div>
+            <div class="achbar">
+              <div class="lbl">2026 Reading Goal <b>3 / 12 books</b></div>
+              <div class="track"><i style="width:25%"></i></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="ph">Recent Activity <span class="more">This week</span></div>
+            <div class="feed">
+              <div class="fe"><div class="fi" style="background:linear-gradient(150deg,#2B1B3D,#6B2D5C)"></div>
+                <div><div class="ft">Read <b>42 pages</b> of Twisted Lies</div><div class="fs">Today · 1h 04m session</div></div></div>
+              <div class="fe"><div class="fi" style="background:linear-gradient(150deg,#7A1F3D,#C9455E)"></div>
+                <div><div class="ft">Finished <b>Once Upon a Broken Heart</b></div><div class="fs">8 Dec · 341 pages total</div></div></div>
+              <div class="fe"><div class="fi" style="background:linear-gradient(150deg,#4A1010,#A32E2E)"></div>
+                <div><div class="ft">Bookmarked <b>“The Confession”</b></div><div class="fs">7 Dec · page 301</div></div></div>
+              <div class="fe"><div class="fi" style="background:linear-gradient(150deg,#5C4A1F,#9B8445)"></div>
+                <div><div class="ft">Imported <b>12 books</b> from ~/Books</div><div class="fs">7 Dec · 1 duplicate skipped</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shelf">
+          <div class="sh"><h3>Jump Back In</h3><div class="nav2"><span>‹</span><span>›</span></div></div>
+          <div class="caps">
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#2B1B3D,#6B2D5C)">Twisted Lies</div>
+              <div class="capBar"><i style="width:62%"></i></div><div class="capT">62% · 8.4 hrs</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#4A1010,#A32E2E)">The Boyfriend</div>
+              <div class="capBar"><i style="width:81%"></i></div><div class="capT">81% · 5.1 hrs</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#1F4A42,#3E8C7A)">Can We Be Strangers</div>
+              <div class="capBar"><i style="width:45%"></i></div><div class="capT">45% · 3.2 hrs</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#13405C,#2E7FA8)">Hyperfocus</div>
+              <div class="capBar"><i style="width:24%"></i></div><div class="capT">24% · 2.0 hrs</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#1B2E5C,#4A6FB5)">Your Brain Is Playing Tricks</div>
+              <div class="capBar"><i style="width:12%"></i></div><div class="capT">12% · 0.6 hrs</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#5C4A1F,#9B8445)">ArtOfWar<div class="flag">!</div></div>
+              <div class="capBar"><i style="width:2%"></i></div><div class="capT">Not started</div></div>
+            <div class="cap"><div class="capArt" style="background:linear-gradient(150deg,#3A3A3C,#636366)">And Then There Were None</div>
+              <div class="capBar"><i style="width:2%"></i></div><div class="capT">Not started</div></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="dl">
+        <div class="dlIc">⬇</div>
+        <div><div class="dlT">Importing — Twisted Games</div><div class="dlS">14 of 37 · 2 duplicates skipped</div></div>
+        <div class="dlBar"><i></i></div>
+        <div class="dlR">23 remaining</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

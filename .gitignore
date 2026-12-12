@@ -1,0 +1,23 @@
+# Build artifacts
+.build/
+.swiftpm/
+dist/
+*.o
+*.dSYM/
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Scratch
+*.log
+/tmp/
