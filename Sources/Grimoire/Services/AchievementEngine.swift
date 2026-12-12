@@ -114,6 +114,20 @@ enum AchievementEngine {
         )
     ]
 
+    /// Definition order, built once rather than per sort call.
+    static let definitionOrder: [String: Int] = Dictionary(
+        uniqueKeysWithValues: definitions.enumerated().map { ($0.element.identifier, $0.offset) }
+    )
+
+    /// Canonical milestone ordering: unlocked first, then definition order.
+    /// Previously re-implemented (divergently) in two views.
+    static func ordered(_ achievements: [Achievement]) -> [Achievement] {
+        achievements.sorted { lhs, rhs in
+            if lhs.isUnlocked != rhs.isUnlocked { return lhs.isUnlocked }
+            return (definitionOrder[lhs.identifier] ?? .max) < (definitionOrder[rhs.identifier] ?? .max)
+        }
+    }
+
     // MARK: Stats
 
     static func computeStats(in context: ModelContext) -> LibraryStats {
@@ -201,14 +215,22 @@ enum AchievementEngine {
                 byIdentifier[definition.identifier] = achievement
             }
 
-            // Keep copy/target in sync if definitions evolve.
-            achievement.title = definition.title
-            achievement.detail = definition.detail
-            achievement.symbolName = definition.symbolName
-            achievement.progressTarget = definition.target
+            // Only dirty the row when something actually changed. Blind
+            // assignment marked all rows modified on every evaluate, forcing a
+            // store write and invalidating every @Query observing achievements.
+            if achievement.title != definition.title { achievement.title = definition.title }
+            if achievement.detail != definition.detail { achievement.detail = definition.detail }
+            if achievement.symbolName != definition.symbolName {
+                achievement.symbolName = definition.symbolName
+            }
+            if achievement.progressTarget != definition.target {
+                achievement.progressTarget = definition.target
+            }
 
             let value = min(definition.progress(stats), definition.target)
-            achievement.progressCurrent = value
+            if achievement.progressCurrent != value {
+                achievement.progressCurrent = value
+            }
 
             if value >= definition.target, achievement.unlockedAt == nil {
                 achievement.unlockedAt = .now
@@ -216,11 +238,13 @@ enum AchievementEngine {
             }
         }
 
-        try? context.save()
+        if context.hasChanges {
+            context.saveChanges()
+        }
 
         for achievement in newlyUnlocked {
             ActivityLog.record(
-                .finished,
+                .achievement,
                 title: "Unlocked “\(achievement.title)”",
                 detail: achievement.detail,
                 in: context
@@ -230,13 +254,6 @@ enum AchievementEngine {
     }
 
     static func ordered(in context: ModelContext) -> [Achievement] {
-        let all = (try? context.fetch(FetchDescriptor<Achievement>())) ?? []
-        let order = Dictionary(
-            uniqueKeysWithValues: definitions.enumerated().map { ($0.element.identifier, $0.offset) }
-        )
-        return all.sorted { lhs, rhs in
-            if lhs.isUnlocked != rhs.isUnlocked { return lhs.isUnlocked }
-            return (order[lhs.identifier] ?? 99) < (order[rhs.identifier] ?? 99)
-        }
+        ordered((try? context.fetch(FetchDescriptor<Achievement>())) ?? [])
     }
 }

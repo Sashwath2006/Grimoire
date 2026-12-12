@@ -52,10 +52,6 @@ final class ReadingTracker: ObservableObject {
         return String(format: "%02d:%02d", minutes, seconds)
     }
 
-    var statusLabel: String {
-        isPausedForIdle ? "Paused" : "Reading"
-    }
-
     // MARK: Lifecycle
 
     func start(book: Book) {
@@ -141,7 +137,13 @@ final class ReadingTracker: ObservableObject {
         )
 
         context.insert(session)
-        try? context.save()
+
+        // If the write fails the session is gone — don't hand the caller a
+        // model it will log activity and achievements against.
+        guard context.saveChanges() else {
+            context.delete(session)
+            return nil
+        }
         return session
     }
 

@@ -12,7 +12,6 @@ struct ImportStatusBar: View {
     let isImporting: Bool
     let completed: Int
     let total: Int
-    let currentTitle: String
     let duplicatesSkipped: Int
     let libraryCount: Int
     let hoursRead: Double
@@ -26,7 +25,7 @@ struct ImportStatusBar: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 46)
+        .frame(height: SteamTheme.chromeHeight)
         .background(SteamTheme.chrome)
         .overlay(alignment: .top) {
             Rectangle().fill(.black).frame(height: 1)
@@ -41,18 +40,13 @@ struct ImportStatusBar: View {
                 .font(.system(size: 14))
                 .foregroundStyle(SteamTheme.accent)
                 .frame(width: 28, height: 28)
-                .background(
-                    LinearGradient(
-                        colors: [SteamTheme.selection, Color(rgb: 0x1B3348)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                )
+                .background(SteamTheme.badgeGradient)
                 .clipShape(RoundedRectangle(cornerRadius: SteamTheme.radius))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Importing — \(currentTitle)")
+                Text("Importing books")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Color(rgb: 0xDFE8EF))
+                    .foregroundStyle(SteamTheme.listText)
                     .lineLimit(1)
                 Text(detailLine)
                     .font(.system(size: 10))
@@ -77,7 +71,7 @@ struct ImportStatusBar: View {
     private var detailLine: String {
         var parts = ["\(completed) of \(total)"]
         if duplicatesSkipped > 0 {
-            parts.append("\(duplicatesSkipped) duplicate\(duplicatesSkipped == 1 ? "" : "s") skipped")
+            parts.append("\(Format.plural(duplicatesSkipped, "duplicate")) skipped")
         }
         return parts.joined(separator: " · ")
     }
@@ -87,11 +81,11 @@ struct ImportStatusBar: View {
             Image(systemName: "books.vertical.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(SteamTheme.dim)
-            Text("\(libraryCount) book\(libraryCount == 1 ? "" : "s") in library")
+            Text("\(Format.plural(libraryCount, "book")) in library")
                 .font(.system(size: 11.5))
                 .foregroundStyle(SteamTheme.muted)
             Spacer()
-            Text(String(format: "%.1f hrs read", hoursRead))
+            Text("\(Format.hours(hoursRead * 3600)) hrs read")
                 .font(.system(size: 11))
                 .foregroundStyle(SteamTheme.dim)
         }

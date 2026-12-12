@@ -112,9 +112,6 @@ final class ReaderController: ObservableObject {
         currentPageIndex = index
     }
 
-    func goToNextPage() { pdfView?.goToNextPage(nil) }
-    func goToPreviousPage() { pdfView?.goToPreviousPage(nil) }
-
     // MARK: Theme
 
     func applyTheme() {
@@ -259,16 +256,19 @@ struct PDFKitRepresentable: NSViewRepresentable {
                 forName: .PDFViewPageChanged,
                 object: pdfView,
                 queue: .main
-            ) { [weak self] _ in
+            ) { [weak self, weak pdfView] _ in
                 MainActor.assumeIsolated {
+                    guard let pdfView else { return }
                     self?.handlePageChange(in: pdfView)
                 }
             }
             observers.append(pageChanged)
 
+            // Scope to THIS pdf view's scroll view. With object: nil this
+            // fired for live scroll in every NSScrollView in the app.
             let scrolled = center.addObserver(
                 forName: NSScrollView.didLiveScrollNotification,
-                object: nil,
+                object: pdfView.enclosingScrollView,
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -278,8 +278,10 @@ struct PDFKitRepresentable: NSViewRepresentable {
             observers.append(scrolled)
 
             // Local mouse / key activity keeps the session out of idle pause.
+            // .mouseMoved fired 60-120x/sec for any pointer movement; scroll,
+            // click and key events are sufficient for 60s idle detection.
             activityMonitor = NSEvent.addLocalMonitorForEvents(
-                matching: [.mouseMoved, .scrollWheel, .leftMouseDown, .keyDown]
+                matching: [.scrollWheel, .leftMouseDown, .keyDown]
             ) { [weak self] event in
                 MainActor.assumeIsolated {
                     self?.tracker.registerActivity()

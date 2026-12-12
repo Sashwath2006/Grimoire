@@ -18,6 +18,7 @@ enum PDFImportError: LocalizedError {
     case notAPDF(URL)
     case unreadableDocument(URL)
     case storageUnavailable
+    case saveFailed
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +28,8 @@ enum PDFImportError: LocalizedError {
             return "Could not read \"\(url.lastPathComponent)\". The file may be corrupt or password protected."
         case .storageUnavailable:
             return "Grimoire could not access its Application Support directory."
+        case .saveFailed:
+            return "The library could not be saved. No books were added."
         }
     }
 }
@@ -78,6 +81,18 @@ struct ImportResult {
                 : "• \(entry.fileName) — already in your library as “\(entry.existingTitle)”"
         }.joined(separator: "\n")
         + (duplicates.count > 12 ? "\n…and \(duplicates.count - 12) more." : "")
+    }
+
+    /// Human-readable list of failures. Previously only `errors.first` was
+    /// ever shown, and only when the batch had no duplicates — so failures
+    /// in a mixed batch were silently dropped.
+    var errorDetail: String {
+        guard !errors.isEmpty else { return "" }
+        let lines = errors.prefix(10)
+            .map { "• \($0.localizedDescription)" }
+            .joined(separator: "\n")
+        let more = errors.count > 10 ? "\n…and \(errors.count - 10) more." : ""
+        return "\(Format.plural(errors.count, "file")) could not be imported:\n\n\(lines)\(more)"
     }
 }
 
@@ -233,11 +248,6 @@ struct PDFImportService {
         }
     }
 
-    /// Counts PDFs in a selection without importing anything.
-    static func countPDFs(in urls: [URL]) -> Int {
-        collectPDFURLs(from: urls).count
-    }
-
     // MARK: - Content Identity
 
     /// SHA-256 of the file's bytes, streamed in 1 MB chunks so a 500 MB PDF
@@ -272,7 +282,7 @@ struct PDFImportService {
                 map[hash] = book.title
             }
         }
-        if didBackfill { try? context.save() }
+        if didBackfill { context.saveChanges() }
         return map
     }
 
@@ -391,7 +401,12 @@ struct PDFImportService {
         }
 
         if !result.imported.isEmpty {
-            try? context.save()
+            // A failed batch save means nothing was persisted — report it
+            // instead of claiming a successful import.
+            if !context.saveChanges() {
+                result.errors.append(PDFImportError.saveFailed)
+                result.imported.removeAll()
+            }
         }
         return result
     }
@@ -461,11 +476,7 @@ struct PDFImportService {
     static func delete(_ book: Book, from context: ModelContext) {
         deleteStoredFile(for: book)
         context.delete(book)
-        try? context.save()
+        context.saveChanges()
     }
 
-    // MARK: - Supported Types
-
-    /// Accepted by the file importer: individual PDFs *and* folders.
-    static let supportedTypes: [UTType] = [.pdf, .folder]
 }

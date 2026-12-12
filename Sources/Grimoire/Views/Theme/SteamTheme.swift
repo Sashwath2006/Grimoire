@@ -56,6 +56,22 @@ enum SteamTheme {
     /// Steam uses hard 3pt corners, not macOS's soft 10pt ones.
     static let radius: CGFloat = 3
 
+    /// Standard height of the top nav and bottom status bars.
+    static let chromeHeight: CGFloat = 46
+
+    // Named palette entries that were previously inline hex literals.
+    static let listText = Color(rgb: 0xDFE8EF)
+    static let sunken = Color(rgb: 0x0F1922)
+    static let badgeLocked = Color(rgb: 0x141E28)
+    static let hairline = Color.white.opacity(0.045)
+    static let rule = Color.black.opacity(0.45)
+
+    static let badgeGradient = LinearGradient(
+        colors: [selection, Color(rgb: 0x1B3348)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
     /// Deterministic cover art colours for books with no embedded thumbnail.
     static func placeholderGradient(for seed: String) -> LinearGradient {
         let palettes: [(UInt32, UInt32)] = [
@@ -182,5 +198,86 @@ struct CoverArt: View {
             RoundedRectangle(cornerRadius: corner)
                 .strokeBorder(.black.opacity(0.5), lineWidth: 1)
         )
+    }
+}
+
+// MARK: - Stat tile
+
+/// The bold-number / tracked-caption tile used by both the book detail
+/// stats strip and the Insights header.
+struct SteamStatTile: View {
+
+    let value: String
+    var unit: String?
+    let label: String
+    var valueSize: CGFloat = 18
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: valueSize, weight: .bold).monospacedDigit())
+                    .foregroundStyle(SteamTheme.bright)
+                if let unit {
+                    Text(unit)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(SteamTheme.muted)
+                }
+            }
+            Text(label.uppercased())
+                .font(.system(size: 9.5, weight: .medium))
+                .tracking(0.7)
+                .foregroundStyle(SteamTheme.dim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 12)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(SteamTheme.rule).frame(width: 1)
+        }
+    }
+}
+
+// MARK: - Shared formatting
+
+/// One home for the value formatting that was previously re-implemented
+/// across five views.
+enum Format {
+
+    /// `8.4` — hours, one decimal place.
+    static func hours(_ seconds: TimeInterval) -> String {
+        String(format: "%.1f", seconds / 3600)
+    }
+
+    /// `62` — whole-percent from a 0...1 fraction.
+    static func percent(_ fraction: Double) -> Int {
+        Int((fraction * 100).rounded())
+    }
+
+    /// `1 book` / `3 books` — naive English pluralisation, sufficient for
+    /// the handful of nouns this app reports on.
+    static func plural(_ count: Int, _ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    }
+
+    /// Formatters are expensive to build; share one per style.
+    private static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter
+    }()
+
+    private static let relativeFull: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+
+    static func relativeDate(_ date: Date, full: Bool = false) -> String {
+        (full ? relativeFull : relative).localizedString(for: date, relativeTo: .now)
+    }
+
+    static func shortDate(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.abbreviated))
     }
 }

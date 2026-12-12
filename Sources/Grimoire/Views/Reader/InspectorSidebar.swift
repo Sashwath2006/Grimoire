@@ -92,7 +92,7 @@ struct InspectorSidebar: View {
 
     private func delete(_ bookmark: Bookmark) {
         modelContext.delete(bookmark)
-        try? modelContext.save()
+        modelContext.saveChanges()
     }
 
     // MARK: - Contents

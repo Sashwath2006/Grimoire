@@ -22,7 +22,7 @@ struct CapsuleGridView: View {
                 empty
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                    ForEach(books) { book in
+                    ForEach(books, id: \.persistentModelID) { book in
                         CapsuleCard(book: book) { onSelect(book) }
                             .onTapGesture(count: 2) { onOpen(book) }
                     }

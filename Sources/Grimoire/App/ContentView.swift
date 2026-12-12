@@ -41,8 +41,6 @@ struct ContentView: View {
     @State private var isImporting = false
     @State private var importCompleted = 0
     @State private var importTotal = 0
-    @State private var importingTitle = ""
-    @State private var lastDuplicateCount = 0
     @State private var duplicateReport: ImportResult?
     @State private var pendingDuplicateURLs: [URL] = []
     @State private var importErrorMessage: String?
@@ -53,8 +51,9 @@ struct ContentView: View {
             Group {
                 if let book = openedBook {
                     ReaderContainerView(book: book) {
+                        // finishSession() already evaluates on the way out;
+                        // evaluating again here doubled the work per close.
                         openedBook = nil
-                        AchievementEngine.evaluate(in: modelContext)
                     }
                 } else {
                     shell
@@ -78,7 +77,7 @@ struct ContentView: View {
             PlaylistCreationSheet { name, icon in
                 let playlist = Playlist(name: name, iconName: icon)
                 modelContext.insert(playlist)
-                try? modelContext.save()
+                modelContext.saveChanges()
             }
         }
         .alert(
@@ -135,10 +134,9 @@ struct ContentView: View {
                 isImporting: isImporting,
                 completed: importCompleted,
                 total: importTotal,
-                currentTitle: importingTitle,
-                duplicatesSkipped: lastDuplicateCount,
+                duplicatesSkipped: duplicateReport?.duplicates.count ?? 0,
                 libraryCount: books.count,
-                hoursRead: totalHours
+                hoursRead: totalSeconds / 3600
             )
         }
         .background(SteamTheme.canvas)
@@ -195,7 +193,7 @@ struct ContentView: View {
             .fixedSize()
             .disabled(isImporting)
 
-            Text("\(books.count) BOOKS · \(String(format: "%.1f", totalHours)) HRS")
+            Text("\(books.count) BOOKS · \(Format.hours(totalSeconds)) HRS")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(SteamTheme.muted)
 
@@ -206,7 +204,7 @@ struct ContentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.black, lineWidth: 1))
         }
         .padding(.horizontal, 14)
-        .frame(height: 46)
+        .frame(height: SteamTheme.chromeHeight)
         .background(SteamTheme.chrome)
         .overlay(alignment: .bottom) { Rectangle().fill(.black).frame(height: 1) }
     }
@@ -267,15 +265,13 @@ struct ContentView: View {
     }
 
     private var filteredBooks: [Book] {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        let query = searchText.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return books }
-        return books.filter {
-            $0.title.lowercased().contains(query) || $0.author.lowercased().contains(query)
-        }
+        return books.filter { $0.matches(query: query) }
     }
 
-    private var totalHours: Double {
-        sessions.reduce(0) { $0 + $1.durationSeconds } / 3600
+    private var totalSeconds: TimeInterval {
+        sessions.reduce(0) { $0 + $1.durationSeconds }
     }
 
     // MARK: - Actions
@@ -309,11 +305,9 @@ struct ContentView: View {
             for provider in matching {
                 if let item = try? await provider.loadItem(forTypeIdentifier: identifier),
                    let url = Self.url(from: item) {
-                    var isDirectory: ObjCBool = false
-                    let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-                    if exists, isDirectory.boolValue || url.pathExtension.lowercased() == "pdf" {
-                        urls.append(url)
-                    }
+                    // PDFImportService.collectPDFURLs owns the filtering rules
+                    // (recursion, hidden files, package descendants).
+                    urls.append(url)
                 }
             }
             importURLs(urls)
@@ -335,8 +329,6 @@ struct ContentView: View {
             isImporting = true
             importCompleted = 0
             importTotal = 0
-            importingTitle = "Scanning…"
-            lastDuplicateCount = 0
 
             let result = await PDFImportService.importPDFs(
                 at: urls,
@@ -348,15 +340,14 @@ struct ContentView: View {
             }
 
             isImporting = false
-            lastDuplicateCount = result.duplicates.count
 
             if !result.imported.isEmpty {
                 ActivityLog.record(
                     .imported,
-                    title: "Imported \(result.imported.count) book\(result.imported.count == 1 ? "" : "s")",
+                    title: "Imported \(Format.plural(result.imported.count, "book"))",
                     detail: result.duplicates.isEmpty
                         ? ""
-                        : "\(result.duplicates.count) duplicate\(result.duplicates.count == 1 ? "" : "s") skipped",
+                        : "\(Format.plural(result.duplicates.count, "duplicate")) skipped",
                     book: result.imported.first,
                     in: modelContext
                 )
@@ -367,8 +358,8 @@ struct ContentView: View {
             if result.hasDuplicates {
                 duplicateReport = result
                 pendingDuplicateURLs = allowDuplicates ? [] : urls
-            } else if let firstError = result.errors.first {
-                importErrorMessage = firstError.localizedDescription
+            } else if !result.errors.isEmpty {
+                importErrorMessage = result.errorDetail
             }
         }
     }
@@ -393,208 +384,5 @@ struct ContentView: View {
     private func dismissDuplicateReport() {
         duplicateReport = nil
         pendingDuplicateURLs = []
-    }
-}
-
-// MARK: - Insights
-
-struct InsightsView: View {
-
-    @Environment(\.modelContext) private var modelContext
-    @Query private var books: [Book]
-    @Query private var sessions: [ReadingSession]
-    @Query private var achievements: [Achievement]
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 0) {
-                    tile("\(books.count)", "Books")
-                    tile("\(books.filter { $0.status == .finished }.count)", "Finished")
-                    tile(String(format: "%.1f", hours), "Hours Read")
-                    tile("\(sessions.count)", "Sessions")
-                    tile("\(streak)", "Day Streak")
-                }
-                .background(SteamTheme.panel)
-                .overlay(alignment: .bottom) { Rectangle().fill(.black).frame(height: 1) }
-
-                SteamPanel(
-                    title: "All Milestones",
-                    trailing: "\(achievements.filter(\.isUnlocked).count) of \(AchievementEngine.definitions.count)"
-                ) {
-                    VStack(spacing: 0) {
-                        ForEach(achievements.sorted { $0.isUnlocked && !$1.isUnlocked }) { item in
-                            HStack(spacing: 11) {
-                                Image(systemName: item.symbolName)
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(item.isUnlocked ? SteamTheme.accent : SteamTheme.dim)
-                                    .frame(width: 36, height: 36)
-                                    .background(item.isUnlocked ? SteamTheme.selection : Color(rgb: 0x141E28))
-                                    .clipShape(RoundedRectangle(cornerRadius: SteamTheme.radius))
-                                    .opacity(item.isUnlocked ? 1 : 0.45)
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title)
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(item.isUnlocked ? SteamTheme.bright : SteamTheme.muted)
-                                    Text(item.detail)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(SteamTheme.dim)
-                                    SteamProgressBar(fraction: item.fraction, height: 3)
-                                        .frame(maxWidth: 240)
-                                }
-                                Spacer()
-                                Text(item.progressLabel)
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(item.isUnlocked ? SteamTheme.accent : SteamTheme.dim)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(.white.opacity(0.045)).frame(height: 1)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .padding(.bottom, 20)
-        }
-        .background(SteamTheme.canvas)
-        .onAppear { AchievementEngine.evaluate(in: modelContext) }
-    }
-
-    private var hours: Double { sessions.reduce(0) { $0 + $1.durationSeconds } / 3600 }
-    private var streak: Int { AchievementEngine.currentStreak(from: sessions, calendar: .current) }
-
-    private func tile(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(.system(size: 20, weight: .bold).monospacedDigit())
-                .foregroundStyle(SteamTheme.bright)
-            Text(label.uppercased())
-                .font(.system(size: 9.5, weight: .medium))
-                .tracking(0.7)
-                .foregroundStyle(SteamTheme.dim)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .overlay(alignment: .trailing) { Rectangle().fill(.black.opacity(0.45)).frame(width: 1) }
-    }
-}
-
-// MARK: - Playlists
-
-struct PlaylistsView: View {
-
-    let playlists: [Playlist]
-    let books: [Book]
-    var onCreate: () -> Void
-    var onSelect: (Book) -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("PLAYLISTS")
-                        .font(.system(size: 13, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundStyle(Color(rgb: 0xDFE8EF))
-                    Spacer()
-                    Button(action: onCreate) {
-                        Text("＋  NEW PLAYLIST")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 15)
-                            .padding(.vertical, 7)
-                            .background(SteamTheme.playGradient)
-                            .clipShape(RoundedRectangle(cornerRadius: SteamTheme.radius))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if playlists.isEmpty {
-                    Text("No playlists yet. Create one to group books by mood, series or project.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(SteamTheme.muted)
-                        .padding(.top, 40)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    ForEach(playlists) { playlist in
-                        SteamPanel(title: playlist.name, trailing: "\(playlist.books.count) books") {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 11) {
-                                    ForEach(playlist.books) { book in
-                                        CapsuleCard(book: book) { onSelect(book) }
-                                    }
-                                }
-                                .padding(12)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(18)
-        }
-        .background(SteamTheme.canvas)
-    }
-}
-
-// MARK: - Playlist Creation Sheet
-
-struct PlaylistCreationSheet: View {
-
-    var onCreate: (String, String) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var icon = Playlist.availableIcons.first ?? "books.vertical"
-
-    private let iconColumns = [GridItem(.adaptive(minimum: 40), spacing: 8)]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("NEW PLAYLIST")
-                .font(.system(size: 14, weight: .bold))
-                .tracking(0.8)
-                .foregroundStyle(SteamTheme.bright)
-
-            TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
-
-            Text("ICON")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.8)
-                .foregroundStyle(SteamTheme.dim)
-
-            LazyVGrid(columns: iconColumns, spacing: 8) {
-                ForEach(Playlist.availableIcons, id: \.self) { symbol in
-                    Button { icon = symbol } label: {
-                        Image(systemName: symbol)
-                            .font(.system(size: 15))
-                            .foregroundStyle(icon == symbol ? SteamTheme.accent : SteamTheme.muted)
-                            .frame(width: 34, height: 34)
-                            .background(icon == symbol ? SteamTheme.selection : SteamTheme.raised)
-                            .clipShape(RoundedRectangle(cornerRadius: SteamTheme.radius))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Create") {
-                    onCreate(name.trimmingCharacters(in: .whitespaces), icon)
-                    dismiss()
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 330)
-        .background(SteamTheme.canvas)
     }
 }

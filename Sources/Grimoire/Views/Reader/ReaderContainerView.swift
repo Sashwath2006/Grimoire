@@ -146,7 +146,7 @@ struct ReaderContainerView: View {
             book: book
         )
         modelContext.insert(bookmark)
-        try? modelContext.save()
+        modelContext.saveChanges()
         tracker.registerActivity()
 
         ActivityLog.record(
@@ -190,7 +190,7 @@ struct ReaderContainerView: View {
                 book.status = .reading
             }
         }
-        try? modelContext.save()
+        modelContext.saveChanges()
     }
 
     private func finishSession() {
@@ -205,6 +205,6 @@ struct ReaderContainerView: View {
             )
             AchievementEngine.evaluate(in: modelContext)
         }
-        try? modelContext.save()
+        modelContext.saveChanges()
     }
 }

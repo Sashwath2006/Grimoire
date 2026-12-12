@@ -27,9 +27,13 @@ struct SteamSidebarView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
-                    group("Currently Reading", books: filtered(.reading))
-                    group("Up Next", books: filtered(.upNext))
-                    group("Finished", books: filtered(.finished), dimmed: true)
+                    ForEach(ReadingStatus.allCases) { status in
+                        group(
+                            status.displayName,
+                            books: grouped[status] ?? [],
+                            dimmed: status == .finished
+                        )
+                    }
                 }
                 .padding(.bottom, 12)
             }
@@ -39,6 +43,20 @@ struct SteamSidebarView: View {
         .overlay(alignment: .trailing) {
             Rectangle().fill(.black).frame(width: 1)
         }
+    }
+
+    /// One pass over the library per body evaluation instead of three.
+    /// The old code re-filtered the whole list once per status group and
+    /// allocated two lowercased Strings per book per pass — on every keystroke.
+    private var grouped: [ReadingStatus: [Book]] {
+        var buckets: [ReadingStatus: [Book]] = [:]
+        for book in books where book.matches(query: searchText) {
+            buckets[book.status, default: []].append(book)
+        }
+        for key in buckets.keys {
+            buckets[key]?.sort { $0.dateAdded > $1.dateAdded }
+        }
+        return buckets
     }
 
     // MARK: Search + layout toggle
@@ -56,7 +74,7 @@ struct SteamSidebarView: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 27)
-            .background(Color(rgb: 0x0F1922))
+            .background(SteamTheme.sunken)
             .clipShape(RoundedRectangle(cornerRadius: SteamTheme.radius))
             .overlay(
                 RoundedRectangle(cornerRadius: SteamTheme.radius)
@@ -83,25 +101,13 @@ struct SteamSidebarView: View {
             Image(systemName: symbol)
                 .font(.system(size: 10.5))
                 .frame(width: 26, height: 27)
-                .background(layout == value ? SteamTheme.selection : Color(rgb: 0x0F1922))
+                .background(layout == value ? SteamTheme.selection : SteamTheme.sunken)
                 .foregroundStyle(layout == value ? SteamTheme.bright : SteamTheme.dim)
         }
         .buttonStyle(.plain)
     }
 
     // MARK: Groups
-
-    private func filtered(_ status: ReadingStatus) -> [Book] {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        return books
-            .filter { $0.status == status }
-            .filter {
-                query.isEmpty
-                    || $0.title.lowercased().contains(query)
-                    || $0.author.lowercased().contains(query)
-            }
-            .sorted { $0.dateAdded > $1.dateAdded }
-    }
 
     @ViewBuilder
     private func group(_ title: String, books: [Book], dimmed: Bool = false) -> some View {
@@ -111,7 +117,7 @@ struct SteamSidebarView: View {
                 .padding(.top, 11)
                 .padding(.bottom, 5)
 
-            ForEach(books) { book in
+            ForEach(books, id: \.persistentModelID) { book in
                 SidebarBookRow(
                     book: book,
                     isSelected: selection?.id == book.id,
@@ -141,7 +147,7 @@ private struct SidebarBookRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title)
                     .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? SteamTheme.bright : Color(rgb: 0xDFE8EF))
+                    .foregroundStyle(isSelected ? SteamTheme.bright : SteamTheme.listText)
                     .lineLimit(1)
 
                 Text(subtitle)
@@ -170,12 +176,12 @@ private struct SidebarBookRow: View {
         }
         switch book.status {
         case .reading:
-            return "p. \(book.lastReadPageIndex + 1) / \(book.totalPages) · \(Int(book.progressPercentage * 100))%"
+            return "p. \(book.lastReadPageIndex + 1) / \(book.totalPages) · \(Format.percent(book.progressPercentage))%"
         case .upNext:
             return "\(book.totalPages) pages"
         case .finished:
             return book.dateFinished.map {
-                "Completed " + $0.formatted(.dateTime.day().month(.abbreviated))
+                "Completed " + Format.shortDate($0)
             } ?? "Completed"
         }
     }

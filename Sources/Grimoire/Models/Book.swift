@@ -167,6 +167,15 @@ final class Book {
         return diagnosis.isNormalizable && normalizedAt == nil
     }
 
+    /// Case-insensitive title/author match used by both the shell's grid
+    /// filter and the sidebar's group filter.
+    func matches(query: String) -> Bool {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return true }
+        return title.localizedCaseInsensitiveContains(trimmed)
+            || author.localizedCaseInsensitiveContains(trimmed)
+    }
+
     /// Re-runs analysis against the file currently on disk.
     @discardableResult
     func refreshDiagnosis() -> PDFDiagnosis {

@@ -36,18 +36,7 @@ struct GrimoireApp: App {
         }
         .defaultSize(width: 1280, height: 860)
         .windowToolbarStyle(.unified)
-        .modelContainer(
-            for: [
-                Book.self,
-                Bookmark.self,
-                ReadingSession.self,
-                Playlist.self,
-                ReadingGoal.self,
-                Achievement.self,
-                ActivityEvent.self
-            ],
-            isUndoEnabled: true
-        )
+        .modelContainer(for: Self.schemaModels, isUndoEnabled: true)
         .commands {
             CommandGroup(replacing: .newItem) { }
             SidebarCommands()

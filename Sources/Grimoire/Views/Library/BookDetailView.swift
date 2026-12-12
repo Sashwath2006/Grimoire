@@ -19,7 +19,16 @@ struct BookDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
 
-    @Query(sort: \ActivityEvent.date, order: .reverse) private var events: [ActivityEvent]
+    @Query(
+        FetchDescriptor<ActivityEvent>(
+            predicate: nil,
+            sortBy: [SortDescriptor(\ActivityEvent.date, order: .reverse)]
+        ),
+        animation: .default
+    ) private var events: [ActivityEvent]
+
+    /// Feeds the streak stat without an imperative fetch inside the body.
+    @Query private var sessions: [ReadingSession]
     @Query private var achievements: [Achievement]
     @Query private var goals: [ReadingGoal]
     @Query(sort: \Playlist.createdAt) private var playlists: [Playlist]
@@ -165,7 +174,7 @@ struct BookDetailView: View {
             if playlists.isEmpty {
                 Text("No playlists yet")
             } else {
-                ForEach(playlists) { playlist in
+                ForEach(playlists, id: \.persistentModelID) { playlist in
                     Button {
                         toggle(playlist)
                     } label: {
@@ -187,26 +196,18 @@ struct BookDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Mark as Finished", systemImage: "checkmark.circle") {
-                setStatus(.finished)
+            ForEach(ReadingStatus.allCases) { status in
+                Button("Mark as \(status.displayName)", systemImage: status.systemImage) {
+                    setStatus(status)
+                }
+                .disabled(book.status == status)
             }
-            .disabled(book.status == .finished)
-
-            Button("Mark as Currently Reading", systemImage: "book") {
-                setStatus(.reading)
-            }
-            .disabled(book.status == .reading)
-
-            Button("Mark as Up Next", systemImage: "clock") {
-                setStatus(.upNext)
-            }
-            .disabled(book.status == .upNext)
 
             Divider()
 
             Button("Re-check PDF", systemImage: "stethoscope") {
                 let result = book.refreshDiagnosis()
-                try? modelContext.save()
+                modelContext.saveChanges()
                 actionMessage = "Diagnosis: \(result.shortLabel)\n\n\(result.explanation)"
             }
 
@@ -245,7 +246,7 @@ struct BookDetailView: View {
         } else {
             playlist.books.append(book)
         }
-        try? modelContext.save()
+        modelContext.saveChanges()
     }
 
     private func setStatus(_ status: ReadingStatus) {
@@ -259,7 +260,7 @@ struct BookDetailView: View {
                 in: modelContext
             )
         }
-        try? modelContext.save()
+        modelContext.saveChanges()
         AchievementEngine.evaluate(in: modelContext)
     }
 
@@ -286,7 +287,7 @@ struct BookDetailView: View {
                         book.totalPages = doc.pageCount
                     }
                     book.contentHash = PDFImportService.contentHash(of: url)
-                    try? modelContext.save()
+                    modelContext.saveChanges()
                     ActivityLog.record(
                         .normalized,
                         title: "Normalized “\(book.title)”",
@@ -294,6 +295,7 @@ struct BookDetailView: View {
                         book: book,
                         in: modelContext
                     )
+                    AchievementEngine.evaluate(in: modelContext)
                     actionMessage = result.after.isProblem
                         ? "Normalized, but issues remain: \(result.after.shortLabel)"
                         : "Normalized successfully — font warnings resolved."
@@ -306,84 +308,51 @@ struct BookDetailView: View {
 
     private var heroSubtitle: String {
         "\(book.author) · \(book.totalPages) pages · Added "
-            + book.dateAdded.formatted(.dateTime.day().month(.abbreviated))
+            + Format.shortDate(book.dateAdded)
     }
 
     private var lastReadLine: String {
         guard book.lastReadPageIndex > 0 else { return "Not started yet" }
         let last = book.sessions.map(\.startTime).max()
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        let when = last.map { formatter.localizedString(for: $0, relativeTo: .now) } ?? "—"
+        let when = last.map { Format.relativeDate($0, full: true) } ?? "—"
         return "Last read \(when) · page \(book.lastReadPageIndex + 1)"
     }
 
     // MARK: - Stats
 
     private var statsStrip: some View {
-        HStack(spacing: 0) {
-            statTile(String(format: "%.1f", book.totalSecondsRead / 3600), "hrs", "Time Read")
-            statTile("\(Int(book.progressPercentage * 100))", "%", "Progress")
-            statTile("\(book.lastReadPageIndex + 1)", "/\(book.totalPages)", "Pages")
-            statTile("\(book.bookmarks.count)", nil, "Bookmarks")
-            statTile("\(book.sessions.count)", nil, "Sessions")
-            statTile("\(streakDays)", "d", "Streak")
-            statTile(avgSession, "min", "Avg Session")
+        // `totalSecondsRead` walks the sessions relationship, so read it once
+        // rather than once per tile.
+        let seconds = book.totalSecondsRead
+        let sessionCount = book.sessions.count
+
+        return HStack(spacing: 0) {
+            SteamStatTile(value: Format.hours(seconds), unit: "hrs", label: "Time Read")
+            SteamStatTile(value: "\(Format.percent(book.progressPercentage))", unit: "%", label: "Progress")
+            SteamStatTile(value: "\(book.lastReadPageIndex + 1)", unit: "/\(book.totalPages)", label: "Pages")
+            SteamStatTile(value: "\(book.bookmarks.count)", label: "Bookmarks")
+            SteamStatTile(value: "\(sessionCount)", label: "Sessions")
+            SteamStatTile(value: "\(streakDays)", unit: "d", label: "Streak")
+            SteamStatTile(value: avgSession(seconds: seconds, count: sessionCount), unit: "min", label: "Avg Session")
         }
         .background(SteamTheme.panel)
         .overlay(alignment: .top) { Rectangle().fill(.black).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(.black).frame(height: 1) }
     }
 
-    private func statTile(_ value: String, _ unit: String?, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(.system(size: 18, weight: .bold).monospacedDigit())
-                    .foregroundStyle(SteamTheme.bright)
-                if let unit {
-                    Text(unit)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SteamTheme.muted)
-                }
-            }
-            Text(label.uppercased())
-                .font(.system(size: 9.5, weight: .medium))
-                .tracking(0.7)
-                .foregroundStyle(SteamTheme.dim)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 15)
-        .padding(.vertical, 11)
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(.black.opacity(0.45)).frame(width: 1)
-        }
-    }
-
     private var streakDays: Int {
-        AchievementEngine.currentStreak(
-            from: (try? modelContext.fetch(FetchDescriptor<ReadingSession>())) ?? [],
-            calendar: .current
-        )
+        AchievementEngine.currentStreak(from: sessions, calendar: .current)
     }
 
-    private var avgSession: String {
-        guard !book.sessions.isEmpty else { return "0" }
-        let avg = book.totalSecondsRead / Double(book.sessions.count) / 60
-        return String(format: "%.0f", avg)
+    private func avgSession(seconds: TimeInterval, count: Int) -> String {
+        guard count > 0 else { return "0" }
+        return String(format: "%.0f", seconds / Double(count) / 60)
     }
 
     // MARK: - Milestones
 
     private var sortedAchievements: [Achievement] {
-        let order = Dictionary(
-            uniqueKeysWithValues: AchievementEngine.definitions
-                .enumerated().map { ($0.element.identifier, $0.offset) }
-        )
-        return achievements.sorted { lhs, rhs in
-            if lhs.isUnlocked != rhs.isUnlocked { return lhs.isUnlocked }
-            return (order[lhs.identifier] ?? 99) < (order[rhs.identifier] ?? 99)
-        }
+        AchievementEngine.ordered(achievements)
     }
 
     private var milestonesPanel: some View {
@@ -430,7 +399,7 @@ struct BookDetailView: View {
                 LinearGradient(
                     colors: achievement.isUnlocked
                         ? [SteamTheme.selection, Color(rgb: 0x1B3348)]
-                        : [Color(rgb: 0x141E28), Color(rgb: 0x141E28)],
+                        : [SteamTheme.badgeLocked, SteamTheme.badgeLocked],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             )
@@ -489,7 +458,7 @@ struct BookDetailView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(event.title)
                                     .font(.system(size: 11.5))
-                                    .foregroundStyle(Color(rgb: 0xDFE8EF))
+                                    .foregroundStyle(SteamTheme.listText)
                                     .lineLimit(2)
                                 Text(event.detail.isEmpty
                                      ? event.relativeDate
@@ -503,7 +472,7 @@ struct BookDetailView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .overlay(alignment: .bottom) {
-                            Rectangle().fill(.white.opacity(0.045)).frame(height: 1)
+                            Rectangle().fill(SteamTheme.hairline).frame(height: 1)
                         }
                     }
                 }
@@ -525,7 +494,7 @@ struct BookDetailView: View {
                 Text("JUMP BACK IN")
                     .font(.system(size: 12, weight: .bold))
                     .tracking(0.8)
-                    .foregroundStyle(Color(rgb: 0xDFE8EF))
+                    .foregroundStyle(SteamTheme.listText)
                 Spacer()
             }
 
@@ -587,7 +556,7 @@ struct CapsuleCard: View {
 
     private var capsuleCaption: String {
         guard book.lastReadPageIndex > 0 else { return "Not started" }
-        return "\(Int(book.progressPercentage * 100))% · "
-            + String(format: "%.1f hrs", book.totalSecondsRead / 3600)
+        return "\(Format.percent(book.progressPercentage))% · "
+            + "\(Format.hours(book.totalSecondsRead)) hrs"
     }
 }

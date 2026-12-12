@@ -16,6 +16,7 @@ enum ActivityKind: String, Codable, CaseIterable, Sendable {
     case bookmark
     case imported
     case normalized
+    case achievement
 
     var symbolName: String {
         switch self {
@@ -24,6 +25,7 @@ enum ActivityKind: String, Codable, CaseIterable, Sendable {
         case .bookmark: return "bookmark.fill"
         case .imported: return "square.and.arrow.down"
         case .normalized: return "wand.and.stars"
+        case .achievement: return "trophy.fill"
         }
     }
 }
@@ -65,9 +67,7 @@ final class ActivityEvent {
     }
 
     var relativeDate: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: .now)
+        Format.relativeDate(date)
     }
 }
 
@@ -95,24 +95,22 @@ enum ActivityLog {
         )
         context.insert(event)
         prune(in: context)
-        try? context.save()
-    }
-
-    static func recent(limit: Int = 8, in context: ModelContext) -> [ActivityEvent] {
-        var descriptor = FetchDescriptor<ActivityEvent>(
-            sortBy: [SortDescriptor(\.date, order: .reverse)]
-        )
-        descriptor.fetchLimit = limit
-        return (try? context.fetch(descriptor)) ?? []
+        context.saveChanges()
     }
 
     private static func prune(in context: ModelContext) {
-        let descriptor = FetchDescriptor<ActivityEvent>(
+        // Fetch only the tail beyond the retention window — the old code
+        // materialised every event (each carrying an external-storage cover
+        // blob) just to test a count, on every single log write.
+        var descriptor = FetchDescriptor<ActivityEvent>(
             sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
-        guard let all = try? context.fetch(descriptor), all.count > retentionLimit else { return }
-        for stale in all[retentionLimit...] {
-            context.delete(stale)
+        descriptor.fetchOffset = retentionLimit
+        descriptor.fetchLimit = 200
+
+        guard let stale = try? context.fetch(descriptor), !stale.isEmpty else { return }
+        for event in stale {
+            context.delete(event)
         }
     }
 }
