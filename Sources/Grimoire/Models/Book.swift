@@ -131,10 +131,77 @@ final class Book {
     }
 
     /// Reading progress in the range `0.0 ... 1.0`.
+    ///
+    /// A finished book always reports 100% regardless of the stored page
+    /// index. This keeps completion state and reading position independent —
+    /// previously "mark as finished" faked `lastReadPageIndex` to fill the
+    /// bar, which destroyed the real position and made un-finishing impossible.
     var progressPercentage: Double {
+        if status == .finished { return 1.0 }
         guard totalPages > 0 else { return 0 }
         let read = Double(lastReadPageIndex + 1)
         return min(1.0, max(0.0, read / Double(totalPages)))
+    }
+
+    // MARK: Status transitions
+    //
+    // The only supported way to change status. Callers must not poke
+    // `status` and `lastReadPageIndex` independently.
+
+    /// Marks the book complete **without touching reading position**.
+    /// Returns `true` only if this call actually transitioned it, so callers
+    /// don't log duplicate activity or re-evaluate achievements needlessly.
+    @discardableResult
+    func markFinished() -> Bool {
+        guard status != .finished else { return false }
+        status = .finished
+        return true
+    }
+
+    /// Resumes a queued or finished book, keeping the reader's position.
+    @discardableResult
+    func resume() -> Bool {
+        guard status != .reading else { return false }
+        status = .reading
+        return true
+    }
+
+    /// Returns the book to the queue and rewinds to the beginning —
+    /// this is the "I want to read it again from the start" action.
+    @discardableResult
+    func resetToUpNext() -> Bool {
+        guard status != .upNext || lastReadPageIndex != 0 else { return false }
+        status = .upNext
+        lastReadPageIndex = 0
+        return true
+    }
+
+    /// Applies a status change requested from the UI, routing to the correct
+    /// transition so position handling stays in one place.
+    @discardableResult
+    func apply(_ newStatus: ReadingStatus) -> Bool {
+        switch newStatus {
+        case .finished: return markFinished()
+        case .reading: return resume()
+        case .upNext: return resetToUpNext()
+        }
+    }
+
+    /// Advances state from a genuine page turn in the reader.
+    /// Returns `true` if this turn finished the book for the first time.
+    @discardableResult
+    func recordPageTurn(to index: Int, pageCount: Int) -> Bool {
+        lastReadPageIndex = index
+        guard pageCount > 0 else { return false }
+        totalPages = max(totalPages, pageCount)
+
+        if index >= totalPages - 1 {
+            return markFinished()
+        }
+        if status == .upNext {
+            status = .reading
+        }
+        return false
     }
 
     /// Total time spent reading this book across every recorded session.

@@ -250,12 +250,13 @@ struct BookDetailView: View {
     }
 
     private func setStatus(_ status: ReadingStatus) {
-        book.status = status
-        if status == .finished, book.totalPages > 0 {
-            book.lastReadPageIndex = book.totalPages - 1
+        guard book.apply(status) else { return }
+
+        if status == .finished {
             ActivityLog.record(
                 .finished,
-                title: "Marked “\(book.title)” as finished",
+                title: "Finished “\(book.title)”",
+                detail: "\(book.totalPages) pages",
                 book: book,
                 in: modelContext
             )

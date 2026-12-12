@@ -45,7 +45,7 @@ struct ReaderContainerView: View {
         .toolbar { toolbarContent }
         .onAppear {
             controller.theme = ReaderTheme(rawValue: storedTheme) ?? .light
-            if book.status != .finished { book.status = .reading }
+            if book.status != .finished { book.resume() }
             tracker.start(book: book)
         }
         .onDisappear(perform: finishSession)
@@ -168,27 +168,18 @@ struct ReaderContainerView: View {
     }
 
     private func handlePageChange(_ index: Int) {
-        book.lastReadPageIndex = index
-
         let total = max(book.totalPages, controller.pageCount)
-        if total > 0 {
-            book.totalPages = total
-            if index >= total - 1 {
-                let wasFinished = book.status == .finished
-                book.status = .finished
-                if !wasFinished {
-                    ActivityLog.record(
-                        .finished,
-                        title: "Finished “\(book.title)”",
-                        detail: "\(total) pages",
-                        book: book,
-                        in: modelContext
-                    )
-                    AchievementEngine.evaluate(in: modelContext)
-                }
-            } else if book.status == .upNext {
-                book.status = .reading
-            }
+        let justFinished = book.recordPageTurn(to: index, pageCount: total)
+
+        if justFinished {
+            ActivityLog.record(
+                .finished,
+                title: "Finished “\(book.title)”",
+                detail: "\(book.totalPages) pages",
+                book: book,
+                in: modelContext
+            )
+            AchievementEngine.evaluate(in: modelContext)
         }
         modelContext.saveChanges()
     }
