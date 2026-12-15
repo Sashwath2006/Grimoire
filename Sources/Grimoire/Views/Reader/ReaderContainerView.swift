@@ -30,6 +30,7 @@ struct ReaderContainerView: View {
                 book: book,
                 controller: controller,
                 tracker: tracker,
+                modelContext: modelContext,
                 onPageChange: handlePageChange
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,6 +94,14 @@ struct ReaderContainerView: View {
         }
 
         ToolbarItem(placement: .primaryAction) {
+            Button(action: markLastLineRead) {
+                Label("Mark as Last Line Read", systemImage: "text.line.first.and.arrowtriangle.forward")
+            }
+            .help("Pin your place at the selected line, or the top visible line if nothing is selected (⌘L)")
+            .keyboardShortcut("l", modifiers: .command)
+        }
+
+        ToolbarItem(placement: .primaryAction) {
             Picker("Theme", selection: $controller.theme) {
                 ForEach(ReaderTheme.allCases) { theme in
                     Label(theme.label, systemImage: theme.systemImage).tag(theme)
@@ -134,6 +143,13 @@ struct ReaderContainerView: View {
 
     private var isCurrentPageBookmarked: Bool {
         book.bookmarks.contains { $0.pageIndex == controller.currentPageIndex }
+    }
+
+    private func markLastLineRead() {
+        guard let pdfView = controller.pdfView else { return }
+        guard ReadingPositionService.captureManual(pdfView: pdfView, book: book) else { return }
+        modelContext.saveChanges()
+        tracker.registerActivity()
     }
 
     private func addBookmark() {

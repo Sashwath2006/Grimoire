@@ -316,7 +316,12 @@ struct BookDetailView: View {
         guard book.lastReadPageIndex > 0 else { return "Not started yet" }
         let last = book.sessions.map(\.startTime).max()
         let when = last.map { Format.relativeDate($0, full: true) } ?? "—"
-        return "Last read \(when) · page \(book.lastReadPageIndex + 1)"
+        var line = "Last read \(when) · page \(book.lastReadPageIndex + 1)"
+        if book.hasValidFinePosition, let snippet = book.lastReadSnippet {
+            let marker = book.lastReadIsManual ? "📍" : "·"
+            line += " \(marker) “\(snippet)”"
+        }
+        return line
     }
 
     // MARK: - Stats

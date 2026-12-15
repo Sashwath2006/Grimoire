@@ -9,6 +9,7 @@
 import SwiftUI
 import AppKit
 import PDFKit
+import SwiftData
 import Combine
 import CoreImage
 import QuartzCore
@@ -165,6 +166,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
     let book: Book
     @ObservedObject var controller: ReaderController
     @ObservedObject var tracker: ReadingTracker
+    let modelContext: ModelContext
 
     /// Called whenever the visible page changes (already debounced by PDFKit).
     var onPageChange: (Int) -> Void
@@ -174,6 +176,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
             book: book,
             controller: controller,
             tracker: tracker,
+            modelContext: modelContext,
             onPageChange: onPageChange
         )
     }
@@ -192,12 +195,9 @@ struct PDFKitRepresentable: NSViewRepresentable {
             controller.pageCount = document.pageCount
             controller.loadOutline(from: document)
 
-            // Restore the last read position.
-            let target = min(max(0, book.lastReadPageIndex), max(0, document.pageCount - 1))
-            if let page = document.page(at: target) {
-                pdfView.go(to: page)
-                controller.currentPageIndex = target
-            }
+            // Restore the last read position (exact line if available).
+            ReadingPositionService.restore(pdfView: pdfView, book: book, document: document)
+            controller.currentPageIndex = min(max(0, book.lastReadPageIndex), max(0, document.pageCount - 1))
         }
 
         controller.pdfView = pdfView
@@ -229,26 +229,32 @@ struct PDFKitRepresentable: NSViewRepresentable {
         private let book: Book
         private let controller: ReaderController
         private let tracker: ReadingTracker
+        private let modelContext: ModelContext
         var onPageChange: (Int) -> Void
 
         private var observers: [NSObjectProtocol] = []
         private var activityMonitor: Any?
+        private var captureTimer: Timer?
+        private weak var pdfView: PDFView?
 
         init(
             book: Book,
             controller: ReaderController,
             tracker: ReadingTracker,
+            modelContext: ModelContext,
             onPageChange: @escaping (Int) -> Void
         ) {
             self.book = book
             self.controller = controller
             self.tracker = tracker
+            self.modelContext = modelContext
             self.onPageChange = onPageChange
             super.init()
         }
 
         func observe(pdfView: PDFView) {
             stopObserving()
+            self.pdfView = pdfView
 
             let center = NotificationCenter.default
 
@@ -260,6 +266,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
                 MainActor.assumeIsolated {
                     guard let pdfView else { return }
                     self?.handlePageChange(in: pdfView)
+                    self?.schedulePositionCapture()
                 }
             }
             observers.append(pageChanged)
@@ -273,6 +280,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.tracker.registerActivity()
+                    self?.schedulePositionCapture()
                 }
             }
             observers.append(scrolled)
@@ -287,6 +295,19 @@ struct PDFKitRepresentable: NSViewRepresentable {
                     self?.tracker.registerActivity()
                 }
                 return event
+            }
+        }
+
+        /// Debounced so a long scroll only captures once it actually settles,
+        /// rather than on every intermediate frame.
+        private func schedulePositionCapture() {
+            captureTimer?.invalidate()
+            captureTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let pdfView = self.pdfView else { return }
+                    ReadingPositionService.captureAutomatic(pdfView: pdfView, book: self.book)
+                    self.modelContext.saveChanges()
+                }
             }
         }
 
@@ -309,6 +330,9 @@ struct PDFKitRepresentable: NSViewRepresentable {
                 NotificationCenter.default.removeObserver(observer)
             }
             observers.removeAll()
+
+            captureTimer?.invalidate()
+            captureTimer = nil
 
             if let activityMonitor {
                 NSEvent.removeMonitor(activityMonitor)

@@ -52,7 +52,26 @@ final class Book {
 
     var totalPages: Int
     var lastReadPageIndex: Int
+
+    /// Normalized Y offset (0 = top of page, 1 = bottom) within
+    /// `lastReadPageIndex` for the "last line read" feature. Meaningless on
+    /// its own — always check `hasValidFinePosition` before trusting it.
     var lastScrollOffsetY: Double
+
+    /// Short text of the marked/auto-tracked line, shown in the library UI
+    /// ("Continue reading: '…'"). `nil` means only page-level position exists
+    /// (e.g. a scanned page with no extractable text).
+    var lastReadSnippet: String?
+
+    /// `true` if the position was explicitly pinned by the reader (⌘L)
+    /// rather than inferred from scrolling.
+    var lastReadIsManual: Bool = false
+
+    /// Snapshot of `normalizedAt` taken when the fine position was captured.
+    /// If the book is re-normalized afterwards, this stops matching
+    /// `normalizedAt` and the fine offset is treated as stale (page-level
+    /// position is still trusted — only the in-page offset is suspect).
+    var lastReadPositionNormalizedAt: Date?
 
     /// Persisted raw value backing the `status` helper.
     var statusRaw: String
@@ -173,6 +192,10 @@ final class Book {
         guard status != .upNext || lastReadPageIndex != 0 else { return false }
         status = .upNext
         lastReadPageIndex = 0
+        lastScrollOffsetY = 0
+        lastReadSnippet = nil
+        lastReadIsManual = false
+        lastReadPositionNormalizedAt = nil
         return true
     }
 
@@ -202,6 +225,26 @@ final class Book {
             status = .reading
         }
         return false
+    }
+
+    // MARK: Fine reading position ("last line read")
+
+    /// `true` when `lastScrollOffsetY` can be trusted to resume at the exact
+    /// line, rather than just the page. Goes stale if the PDF was
+    /// re-normalized after the position was captured.
+    var hasValidFinePosition: Bool {
+        lastReadPositionNormalizedAt == normalizedAt
+    }
+
+    /// Records a precise in-page reading position. `isManual` marks it as
+    /// explicitly pinned (⌘L) rather than inferred from scroll settling —
+    /// a manual pin always wins over a later automatic one at the same spot.
+    func capturePosition(pageIndex: Int, normalizedY: Double, snippet: String?, isManual: Bool) {
+        lastReadPageIndex = pageIndex
+        lastScrollOffsetY = min(1, max(0, normalizedY))
+        lastReadSnippet = snippet
+        lastReadIsManual = isManual
+        lastReadPositionNormalizedAt = normalizedAt
     }
 
     /// Total time spent reading this book across every recorded session.
