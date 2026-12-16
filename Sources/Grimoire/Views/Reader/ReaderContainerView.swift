@@ -23,6 +23,8 @@ struct ReaderContainerView: View {
 
     @State private var showInspector = true
     @AppStorage("readerTheme") private var storedTheme: String = ReaderTheme.light.rawValue
+    @AppStorage("paperTexturePackage") private var storedPaperPackage: String = PaperTexturePackage.none.rawValue
+    @AppStorage("paperTextureIntensity") private var storedPaperIntensity: Double = 0.5
 
     var body: some View {
         HStack(spacing: 0) {
@@ -46,6 +48,8 @@ struct ReaderContainerView: View {
         .toolbar { toolbarContent }
         .onAppear {
             controller.theme = ReaderTheme(rawValue: storedTheme) ?? .light
+            controller.paperPackage = PaperTexturePackage(rawValue: storedPaperPackage) ?? .none
+            controller.paperIntensity = storedPaperIntensity
             if book.status != .finished { book.resume() }
             tracker.start(book: book)
         }
@@ -57,6 +61,12 @@ struct ReaderContainerView: View {
         }
         .onChange(of: controller.theme) { _, newTheme in
             storedTheme = newTheme.rawValue
+        }
+        .onChange(of: controller.paperPackage) { _, newPackage in
+            storedPaperPackage = newPackage.rawValue
+        }
+        .onChange(of: controller.paperIntensity) { _, newIntensity in
+            storedPaperIntensity = newIntensity
         }
         .animation(.easeInOut(duration: 0.18), value: showInspector)
     }
@@ -112,6 +122,10 @@ struct ReaderContainerView: View {
         }
 
         ToolbarItem(placement: .primaryAction) {
+            paperButton
+        }
+
+        ToolbarItem(placement: .primaryAction) {
             timerPill
         }
 
@@ -123,6 +137,23 @@ struct ReaderContainerView: View {
             }
             .help("Toggle inspector")
             .keyboardShortcut("i", modifiers: [.command, .option])
+        }
+    }
+
+    @State private var showPaperPopover = false
+
+    private var paperButton: some View {
+        Button {
+            showPaperPopover.toggle()
+        } label: {
+            Label("Paper Texture", systemImage: controller.paperPackage == .none ? "square" : "square.fill")
+        }
+        .help("Make the page look like paper")
+        .popover(isPresented: $showPaperPopover, arrowEdge: .bottom) {
+            PaperTextureControl(
+                package: $controller.paperPackage,
+                intensity: $controller.paperIntensity
+            )
         }
     }
 
@@ -213,5 +244,86 @@ struct ReaderContainerView: View {
             AchievementEngine.evaluate(in: modelContext)
         }
         modelContext.saveChanges()
+    }
+}
+
+// MARK: - Paper texture control
+
+/// Popover content for the "Paper Texture" toolbar button: a package
+/// picker (a small live swatch preview per package) and an intensity slider.
+private struct PaperTextureControl: View {
+
+    @Binding var package: PaperTexturePackage
+    @Binding var intensity: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("PAPER TEXTURE")
+                .font(.system(size: 10.5, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(64), spacing: 8), count: 3), spacing: 8) {
+                ForEach(PaperTexturePackage.allCases) { option in
+                    swatch(option)
+                }
+            }
+
+            if package != .none {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Intensity")
+                            .font(.caption)
+                        Spacer()
+                        Text("\(Int(intensity * 100))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $intensity, in: 0.05...1.0)
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 220)
+    }
+
+    private func swatch(_ option: PaperTexturePackage) -> some View {
+        Button {
+            package = option
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(swatchColor(option))
+                    if option == .none {
+                        Image(systemName: "slash.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 56, height: 40)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(package == option ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: package == option ? 2 : 1)
+                )
+
+                Text(option.label)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(package == option ? .primary : .secondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A flat stand-in swatch colour per package — the real procedural
+    /// grain only matters at reader scale, not in a 56x40 preview chip.
+    private func swatchColor(_ option: PaperTexturePackage) -> Color {
+        switch option {
+        case .none: return Color(white: 0.92)
+        case .cotton: return Color(red: 0.97, green: 0.96, blue: 0.93)
+        case .linen: return Color(red: 0.93, green: 0.92, blue: 0.87)
+        case .kraft: return Color(red: 0.76, green: 0.63, blue: 0.47)
+        case .newsprint: return Color(red: 0.85, green: 0.84, blue: 0.79)
+        case .vintage: return Color(red: 0.88, green: 0.78, blue: 0.58)
+        }
     }
 }
