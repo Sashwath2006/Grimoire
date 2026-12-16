@@ -96,8 +96,16 @@ final class ReaderController: ObservableObject {
         didSet { applyTheme() }
     }
 
+    @Published var paperPackage: PaperTexturePackage = .none {
+        didSet { applyPaperOverlay() }
+    }
+    @Published var paperIntensity: Double = 0.5 {
+        didSet { applyPaperOverlay() }
+    }
+
     /// Set by the representable's coordinator.
     weak var pdfView: PDFView?
+    private var paperLayer: CALayer?
 
     // MARK: Navigation
 
@@ -120,6 +128,45 @@ final class ReaderController: ObservableObject {
         pdfView.wantsLayer = true
         pdfView.layer?.filters = theme.layerFilters
         pdfView.backgroundColor = theme.canvasColor
+    }
+
+    // MARK: Paper texture overlay
+
+    /// Lays a procedural paper-grain texture over the page, blended so it
+    /// never touches the actual rendered PDF pixels — purely a cosmetic
+    /// sublayer, toggled and intensity-adjusted independently of the theme.
+    func applyPaperOverlay() {
+        guard let pdfView else { return }
+        pdfView.wantsLayer = true
+        guard let hostLayer = pdfView.layer else { return }
+
+        let layer: CALayer
+        if let existing = paperLayer {
+            layer = existing
+        } else {
+            layer = CALayer()
+            layer.zPosition = 1000
+            hostLayer.addSublayer(layer)
+            paperLayer = layer
+        }
+
+        guard paperPackage != .none, paperIntensity > 0 else {
+            layer.isHidden = true
+            layer.contents = nil
+            return
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.frame = hostLayer.bounds
+        layer.isHidden = false
+        layer.compositingFilter = paperPackage.blendMode
+        layer.opacity = Float(paperIntensity)
+        if let texture = PaperTextureService.texture(for: paperPackage, size: hostLayer.bounds.size) {
+            layer.contents = texture
+            layer.contentsGravity = .resize
+        }
+        CATransaction.commit()
     }
 
     // MARK: Outline
@@ -202,6 +249,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
 
         controller.pdfView = pdfView
         controller.applyTheme()
+        controller.applyPaperOverlay()
 
         context.coordinator.observe(pdfView: pdfView)
         return pdfView
@@ -215,6 +263,7 @@ struct PDFKitRepresentable: NSViewRepresentable {
             controller.pdfView = pdfView
         }
         controller.applyTheme()
+        controller.applyPaperOverlay()
     }
 
     static func dismantleNSView(_ pdfView: PDFView, coordinator: Coordinator) {
@@ -284,6 +333,22 @@ struct PDFKitRepresentable: NSViewRepresentable {
                 }
             }
             observers.append(scrolled)
+
+            // Keep the paper-texture overlay's frame matched to the view
+            // whenever the window/pane resizes — it isn't routed through
+            // SwiftUI's updateNSView, since AppKit handles plain frame
+            // changes itself.
+            pdfView.postsFrameChangedNotifications = true
+            let resized = center.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: pdfView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.controller.applyPaperOverlay()
+                }
+            }
+            observers.append(resized)
 
             // Local mouse / key activity keeps the session out of idle pause.
             // .mouseMoved fired 60-120x/sec for any pointer movement; scroll,
